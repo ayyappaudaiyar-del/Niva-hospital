@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Niva Bupa | Smart Search</title>
+    
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root { --niva-blue: #003087; --niva-red: #ef4123; }
+        
+        body { 
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e9f2 100%);
+            font-family: 'Segoe UI', sans-serif; margin: 0; padding: 10px; min-height: 100vh;
+        }
+
+        /* Airy Glass Design */
+        .glass-card {
+            max-width: 1000px; margin: 20px auto;
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border-radius: 30px; padding: 30px;
+            border: 1px solid rgba(255,255,255,0.8);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.03);
+        }
+
+        .header h1 { color: var(--niva-blue); text-align: center; font-size: 1.6rem; margin: 0; }
+        .header p { color: var(--niva-red); text-align: center; font-size: 0.8rem; font-weight: bold; margin-bottom: 25px; }
+
+        /* Light Filter UI */
+        .controls {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px; margin-bottom: 20px;
+        }
+
+        .box label { font-size: 10px; font-weight: 800; color: var(--niva-blue); display: block; margin-bottom: 4px; }
+        .box select, .box input {
+            width: 100%; padding: 10px; border-radius: 12px; border: 1px solid #ddd;
+            background: white; font-size: 13px; outline: none;
+        }
+
+        /* PDF Button Styling */
+        .dt-button.buttons-pdf {
+            background: var(--niva-red) !important; color: white !important;
+            border: none !important; padding: 14px !important; border-radius: 12px !important;
+            font-weight: bold !important; width: 100%; margin: 10px 0 !important;
+            box-shadow: 0 10px 15px rgba(239, 65, 35, 0.2) !important;
+        }
+
+        /* Clean Table */
+        .table-container { background: white; border-radius: 20px; padding: 10px; overflow-x: auto; }
+        table.dataTable thead th { border-bottom: 2px solid var(--niva-red) !important; font-size: 12px; color: var(--niva-blue); }
+    </style>
+</head>
+<body>
+
+<div class="glass-card">
+    <div class="header">
+        <h1>Niva Bupa</h1>
+        <p>PROVIDER NETWORK PORTAL</p>
+    </div>
+
+    <div id="loader" style="text-align:center; padding: 50px;">
+        <i class="fas fa-spinner fa-spin fa-2x" style="color: var(--niva-blue)"></i>
+        <p>Loading Live Database...</p>
+    </div>
+
+    <div id="mainUI" style="display:none">
+        <div class="controls">
+            <div class="box"><label>CATEGORY</label><select id="sheetSelect"></select></div>
+            <div class="box"><label>STATE</label><select id="stateSelect"><option value="">All</option></select></div>
+            <div class="box"><label>CITY</label><select id="citySelect"><option value="">All</option></select></div>
+            <div class="box"><label>SEARCH</label><input type="text" id="pinInput" placeholder="Pincode/Name..."></div>
+        </div>
+
+        <div class="table-container">
+            <table id="networkTable" class="display nowrap" style="width:100%">
+                <thead><tr id="tableHead"></tr></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="https://code.jquery.com/jquery-3.7.0.js"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/pdfmake.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
+<script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+
+<script>
+    let wb;
+    let table;
+    // PASTE YOUR "PUBLISHED TO WEB" LINK HERE
+    const pubUrl = "https://docs.google.com/spreadsheets/d/1S9rWKu51XTTr_L_9P_9vPqANloX2QQC6/pub?output=xlsx";
+
+    $(document).ready(function() {
+        fetch(pubUrl).then(res => res.arrayBuffer()).then(data => {
+            wb = XLSX.read(new Uint8Array(data), {type: 'array'});
+            wb.SheetNames.forEach(n => $('#sheetSelect').append(new Option(n, n)));
+            $('#loader').hide();
+            $('#mainUI').fadeIn();
+            loadSheet(wb.SheetNames[0]);
+        }).catch(e => alert("Error: Make sure the Google Sheet is 'Published to Web' as an Excel file."));
+    });
+
+    function loadSheet(name) {
+        const data = XLSX.utils.sheet_to_json(wb.Sheets[name], {header: 1});
+        if ($.fn.DataTable.isDataTable('#networkTable')) table.destroy();
+        
+        $('#tableHead').html(data[0].map(h => `<th>${h}</th>`).join(''));
+        $('#tableBody').html(data.slice(1).map(r => `<tr>${data[0].map((_, i) => `<td>${r[i] || ''}</td>`).join('')}</tr>`).join(''));
+
+        table = $('#networkTable').DataTable({
+            dom: 'Brtip',
+            buttons: [{
+                extend: 'pdfHtml5',
+                text: 'DOWNLOAD FILTERED PDF',
+                orientation: 'landscape',
+                customize: function(doc) {
+                    const s = $('#stateSelect').val() || 'All India';
+                    const c = $('#citySelect').val() || 'All Cities';
+                    doc.content.splice(0,0,{
+                        alignment: 'center', margin: [0,0,0,20],
+                        stack: [
+                            { text: 'NIVA BUPA HEALTH INSURANCE', fontSize: 16, bold: true, color: '#003087' },
+                            { text: `Selection: ${s} | ${c}`, fontSize: 11, bold: true, color: '#ef4123' }
+                        ]
+                    });
+                }
+            }]
+        });
+
+        // Dynamic Filter Logic
+        const h = data[0];
+        const sIdx = h.findIndex(x => x.toLowerCase().includes('state'));
+        const cIdx = h.findIndex(x => x.toLowerCase().includes('city'));
+
+        const fill = (id, idx) => {
+            const el = $(id).html('<option value="">All</option>');
+            table.column(idx).data().unique().sort().each(d => d && el.append(new Option(d, d)));
+            el.off().on('change', function() { table.column(idx).search(this.value).draw(); });
+        };
+        fill('#stateSelect', sIdx);
+        fill('#citySelect', cIdx);
+        $('#pinInput').on('keyup', function() { table.search(this.value).draw(); });
+    }
+    $('#sheetSelect').on('change', function() { loadSheet(this.value); });
+</script>
+</body>
+</html>
+
